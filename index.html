@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Живая песочница</title>
+<meta name="claude:search" content="Песочница с падающими частицами в браузере: рисуешь песком, водой, лавой, маслом, кислотой и семенами, а вещества реагируют друг с другом. Есть готовые сцены, пауза, отмена и автосохранение. Пиксельный закат в жёлтом корпусе игрушки. Falling sand game, powder toy.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Rubik:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffc233,#3a2408);--ink:light-dark(#2b1505,#ffe9bd);--deep:light-dark(#e09a0c,#251604);--key:light-dark(#fff3d3,#5a3a12);--hot:#d92f1c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main,footer{max-width:1180px;margin:auto;padding:16px}
+button{font:500 16px Rubik,system-ui,sans-serif;color:var(--ink);background:var(--key);border:0;border-radius:10px;min-height:44px;padding:8px 14px;cursor:pointer;box-shadow:0 4px 0 var(--deep)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+h1{font:700 clamp(24px,4.5vw,40px)/1.05 Unbounded,Rubik,sans-serif;margin:0}
+#tip{margin:0;min-height:1.5em}
+.case{background:var(--deep);padding:10px;border-radius:22px}
+canvas{display:block;width:100%;border-radius:14px;image-rendering:pixelated;touch-action:none;cursor:crosshair;background:#40204f}
+#els{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px 8px;margin:16px 0}
+#els button{display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left}
+#els i{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 -5px 0 #0003}
+#els [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.row label{display:flex;align-items:center;gap:10px;min-height:44px}
+input[type=range]{accent-color:var(--hot);width:130px;height:44px}
+</style>
+<header><h1>Живая песочница</h1><p id="tip">Рисуй пальцем или мышкой прямо по картинке</p></header>
+<div class="case"><canvas id="c" aria-label="Поле песочницы"></canvas></div>
+<div id="els" role="group" aria-label="Вещества"></div>
+<div class="row">
+<button id="pause">Пауза</button><button id="undo">Отменить</button><button id="clear">Очистить</button>
+<label for="size">Кисть <input id="size" type="range" min="1" max="14" value="4"></label>
+</div>
+<div class="row" id="scenes"><span>Сцены:</span></div>
+</main>
+<footer>
+<style>
+footer h2{font:700 22px/1.1 Unbounded,Rubik,sans-serif;margin:12px 0}
+footer ul{padding:0;margin:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px 28px}
+footer li{border-top:2px solid var(--deep);padding-top:8px}
+footer p{margin:20px 0}
+</style>
+<h2>Попробуй смешать</h2>
+<ul>
+<li><b>Лава и вода.</b> Получится камень, а сверху пойдёт пар.</li>
+<li><b>Семена и песок.</b> Вырастут цветы, а от воды они станут выше.</li>
+<li><b>Масло и огонь.</b> Масло плавает на воде и горит прямо на ней.</li>
+<li><b>Кислота и что угодно.</b> Проест даже камень, но сама закончится.</li>
+<li><b>Порох и искра.</b> Насыпь дорожку и подожги с одного края.</li>
+<li><b>Лёд и вода.</b> Вода рядом со льдом потихоньку замерзает.</li>
+</ul>
+<p>Клавиши: пробел ставит паузу, Z отменяет, [ и ] меняют кисть. Рисунок сохраняется в этом браузере.</p>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d');
+const tall=innerWidth<640,W=tall?130:240,H=tall?150:120,N=W*H,KEY='sand-'+W;
+cv.width=W;cv.height=H;
+// id: имя, цвет, подсказка
+const E=[['Ластик','#8a6f9c','Стирает всё'],['Песок','#e9b44c','Сыплется и тонет в воде'],['Вода','#3f8fe0','Течёт, тушит огонь, поит цветы'],['Камень','#7d7683','Стоит на месте'],['Дерево','#8a5230','Стоит и хорошо горит'],['Огонь','#ff7a1f','Поджигает дерево, масло и порох'],['Лава','#e8330f','Медленно течёт и всё жжёт'],['Масло','#4a3440','Легче воды, легко горит'],['Семена','#cfe08a','Упадут на песок и прорастут'],,['Лёд','#b9e6f5','Тает от огня, морозит воду'],['Порох','#4d4d57','Взрывается от искры'],['Кислота','#9bea2c','Растворяет почти всё']];
+const COL=E.map(e=>e?e[1]:'#3f9b45');COL[9]='#3f9b45';COL[13]='#d9dbe6';COL[14]='#5b4a5e';COL[15]='#ff6fa5';
+const RGB=COL.map(h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)));
+const D=[0,6,3,99,99,-2,4,2,6,99,99,6,3,-2,-1,99]; // плотность
+const t=new Uint8Array(N),l=new Uint8Array(N),m=new Uint8Array(N),sh=new Float32Array(N).map(()=>.86+Math.random()*.2);
+const R=Math.random;let tick=0,cur=1,paused=false,undo=[];
+const set=(i,k,v=0)=>{t[i]=k;l[i]=v;m[i]=tick};
+const swap=(a,b)=>{const x=t[a],y=l[a];t[a]=t[b];l[a]=l[b];t[b]=x;l[b]=y;m[a]=m[b]=tick};
+const burn=k=>k==4||k==7||k==9||k==15||k==8||k==11;
+const fireAt=i=>set(i,5,25+R()*35);
+function boom(i){const x=i%W,y=i/W|0,r=4;for(let b=-r;b<=r;b++)for(let a=-r;a<=r;a++){const X=x+a,Y=y+b;if(X<0||Y<0||X>=W||Y>=H||a*a+b*b>r*r)continue;const j=Y*W+X;if(t[j]==11&&j!=i){if(R()<.35)fireAt(j)}else if(t[j]!=3||R()<.12)fireAt(j)}}
+function step(){
+ tick=tick%250+1;
+ for(let y=H-1;y>=0;y--){const dir=R()<.5;for(let q=0;q<W;q++){
+  const x=dir?q:W-1-q,i=y*W+x,k=t[i];
+  if(!k||k==3||m[i]==tick)continue;
+  const nb=[];if(y>0)nb.push(i-W);if(y<H-1)nb.push(i+W);if(x>0)nb.push(i-1);if(x<W-1)nb.push(i+1);
+  const j=nb[R()*nb.length|0],o=t[j];
+  // реакции
+  if(k==5){if(burn(o)){if(o==11)boom(j);else if(R()<(o==7?.7:.25))fireAt(j)}
+   if(o==2){set(i,13,90);continue}if(o==10&&R()<.3)set(j,2);
+   if(l[i]--<=1){if(R()<.35)set(i,14,60);else set(i,0);continue}}
+  else if(k==6){if(o==2){set(j,13,120);set(i,3);continue}if(o==10)set(j,2);
+   if(burn(o)){o==11?boom(j):fireAt(j)}else if(o==0&&j<i&&R()<.012)fireAt(j)}
+  else if(k==12){if(o&&o!=12&&o!=13&&o!=14&&o!=5&&R()<.12){set(j,0);if(R()<.55){set(i,14,30);continue}}}
+  else if(k==10){if(o==2&&R()<.012)set(j,10);continue}
+  else if(k==13||k==14){if(l[i]--<=1){set(i,k==13&&R()<.4?2:0);continue}}
+  else if(k==8){const b=y<H-1?t[i+W]:3;if(b==1||b==9){set(i,9,9+R()*(H/6));continue}}
+  else if(k==9){if(o==2&&R()<.15){set(j,0);l[i]=Math.min(40,l[i]+5)}
+   if(l[i]>0&&y>1&&R()<.12){const a=x+(R()<.55?0:R()<.5?-1:1),u=i-W+a-x;
+    if(a>=0&&a<W&&!t[u]){const e=l[i]-1;set(u,e<=0?15:9,e);
+     if(e<=0)for(const z of[u-1,u+1,u-W])if(z>=0&&!t[z])set(z,15);
+     l[i]=R()<.12?e>>1:0}else if(R()<.1)l[i]=0}continue}
+  if(D[k]==99)continue;
+  // движение
+  if(D[k]<0){if(y==0){set(i,0);continue}const a=x+(R()*3|0)-1,u=i-W+a-x;
+   if(a>=0&&a<W&&(t[u]==0||(D[t[u]]>0&&D[t[u]]<4&&R()<.5)))swap(i,u);continue}
+  if(k==6&&R()<.6)continue;
+  const ok=j=>{const d=D[t[j]];return d<D[k]&&d<5&&(d<=0||R()<.6)};
+  if(y<H-1){if(ok(i+W)){swap(i,i+W);continue}
+   const s=R()<.5?-1:1;
+   if(x+s>=0&&x+s<W&&ok(i+W+s)){swap(i,i+W+s);continue}
+   if(x-s>=0&&x-s<W&&ok(i+W-s)){swap(i,i+W-s);continue}}
+  if(D[k]<5){const s=R()<.5?-1:1;let p=i,n=k==6?1:4;
+   while(n--){const X=p%W+s;if(X<0||X>=W||t[p+s]!=0&&D[t[p+s]]>=0)break;p+=s;if(y<H-1&&D[t[p+W]]<=0)break}
+   if(p!=i)swap(i,p)}
+ }}
+}
+// закатное небо
+const sky=new Uint8Array(N*3);{const st=[[43,24,78],[126,45,104],[232,104,84],[255,190,112]];
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=Math.min(2.999,(y+((x+y)&1)*2)/H*3.1);const a=v|0,f=v-a;let c=st[a].map((p,n)=>p+(st[a+1][n]-p)*f);
+ const dx=x-W*.72,dy=y-H*.42,r=Math.hypot(dx,dy),s=H*.15;if(r<s)c=[255,214+dy/s*-20,130];else if(r<s*1.5)c=c.map((p,n)=>p+([255,190,120][n]-p)*.25);
+ if(y<H*.35&&Math.abs(Math.sin(x*12.9898+y*78.233)*43758.5453)%1<.004)c=[250,225,240];
+ sky.set(c,(y*W+x)*3)}}
+const im=g.createImageData(W,H),px=im.data;px.fill(255);
+function draw(){for(let i=0,p=0;i<N;i++,p+=4){const k=t[i];if(!k){px[p]=sky[i*3];px[p+1]=sky[i*3+1];px[p+2]=sky[i*3+2];continue}
+ const c=RGB[k];let s=sh[i];if(k==2||k==7||k==12)s=i>=W&&!t[i-W]?1.25:.97;if(k==5||k==6)s=.8+R()*.4;
+ const a=k==13||k==14?.45:k==2?.82:1;for(let n=0;n<3;n++)px[p+n]=c[n]*s*a+sky[i*3+n]*(1-a);
+ if(k==5&&l[i]>25)px[p+1]=200}
+ g.putImageData(im,0,0)}
+// рисование
+const snap=()=>{undo.push(t.slice());if(undo.length>20)undo.shift()};
+const load=a=>{t.set(a);for(let i=0;i<N;i++)l[i]=t[i]==5?30:t[i]==13||t[i]==14?60:0};
+function dab(x,y,r,k){for(let b=-r;b<=r;b++)for(let a=-r;a<=r;a++){const X=x+a|0,Y=y+b|0;if(X<0||Y<0||X>=W||Y>=H||a*a+b*b>r*r)continue;const i=Y*W+X;
+ if(k==0)set(i,0);else if((!t[i]||t[i]==13||t[i]==14||k==5&&burn(t[i]))&&(k==3||k==4||k==10||R()<(k==8?.06:.55)))set(i,k,k==5?40:0)}}
+let pos=null,last=null;
+const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)/b.width*W,(e.clientY-b.top)/b.height*H]};
+const paint=()=>{if(!pos)return;const[a,b]=last||pos,[x,y]=pos,n=Math.max(1,Math.hypot(x-a,y-b)|0);for(let s=1;s<=n;s++)dab(a+(x-a)*s/n,b+(y-b)*s/n,+$('size').value,cur);last=pos};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);snap();last=null;pos=at(e);paint()};
+cv.onpointermove=e=>{if(pos){pos=at(e);paint()}};
+cv.onpointerup=cv.onpointercancel=()=>{pos=null;save()};
+$('els').innerHTML=E.map((e,i)=>e?`<button id="e${i}" data-k="${i}" aria-pressed="${i==1}"><i style="background:${e[1]}"></i>${e[0]}</button>`:'').join('');
+$('els').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=+b.dataset.k;for(const q of $('els').children)q.setAttribute('aria-pressed',q==b);$('tip').textContent=E[cur][0]+': '+E[cur][2].toLowerCase()};
+// сцены
+const box=(x,y,w,h,k)=>{for(let b=y|0;b<y+h;b++)for(let a=x|0;a<x+w;a++)if(a>=0&&b>=0&&a<W&&b<H)set(b*W+a,k)};
+const S={
+ 'Вулкан'(){for(let x=0;x<W;x++){const d=Math.abs(x-W*.36),h=d<5?H*.55:Math.max(0,H*.68-d*1.05*(120/H)+Math.sin(x*.7)*1.5);box(x,H-h,1,h,3);if(d<5)box(x,H*.43,1,H*.16,6);const z=H*.8;for(let y=z;y<H;y++)if(!t[(y|0)*W+x])set((y|0)*W+x,2)}
+  for(let x=W*.7|0;x<W;x++){const h=H*.27*Math.sin((x-W*.7)/(W*.3)*1.6);box(x,H-h,1,h,1)}
+  for(let n=0;n<7;n++)set((H*.6|0)*W+(W*.8+n*W*.026|0),8)},
+ 'Сад'(){for(let x=0;x<W;x++){const h=H*.2+Math.sin(x*.05)*H*.06;box(x,H-h,1,h,1);if(x%9==4)set((H*.5|0)*W+x,8)}for(let x=W*.4|0;x<W*.6;x++)box(x,H*.12,1,H*.05,2)},
+ 'Пороховая башня'(){box(0,H-6,W,6,3);const x=W*.6;box(x,H*.3,4,H*.7-6,4);box(x+34,H*.3,4,H*.7-6,4);for(let f=0;f<3;f++)box(x,H*(.3+f*.22),38,3,4),box(x+6,H*(.3+f*.22)-7,26,7,11);box(W*.08,H-9,W*.55,3,11)},
+ 'Замёрзшее озеро'(){for(let x=0;x<W;x++){const h=H*.14+Math.abs(x-W/2)/W*H*.6;box(x,H-h,1,h,3)}for(let x=0;x<W;x++)for(let y=H*.66|0;y<H;y++)if(!t[y*W+x])set(y*W+x,y<H*.7?10:2);box(W*.42,H*.1,W*.16,H*.12,6)}};
+const scene=k=>{t.fill(0);l.fill(0);S[k]()};
+for(const k in S){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{snap();scene(k);save();if(k=='Пороховая башня'){$('e5').click();$('tip').textContent='Подожги дорожку слева и смотри'}};$('scenes').append(b)}
+const save=()=>{try{localStorage[KEY]=Array.from(t,v=>String.fromCharCode(v+65)).join('')}catch{}};
+const back=()=>{if(undo.length)load(undo.pop())},stop=()=>{paused=!paused;$('pause').textContent=paused?'Дальше':'Пауза'};
+$('pause').onclick=stop;$('undo').onclick=back;$('clear').onclick=()=>{snap();t.fill(0);save()};
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if(e.code=='Space'&&e.target.tagName!='BUTTON'){e.preventDefault();stop()}if(e.code=='KeyZ')back();if(e.code=='BracketLeft')$('size').value--;if(e.code=='BracketRight')$('size').value++});
+let old;try{old=localStorage[KEY]}catch{}
+if(old&&old.length==N&&/[^A]/.test(old))load(Uint8Array.from(old,c=>c.charCodeAt(0)-65));else scene('Вулкан');
+setInterval(()=>{if(!document.hidden)save()},8000);
+let was=0,acc=0;
+const loop=n=>{acc=Math.min(50,acc+n-was);was=n;if(pos)paint();while(acc>=16){acc-=16;if(!paused)step()}draw();requestAnimationFrame(loop)};
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
